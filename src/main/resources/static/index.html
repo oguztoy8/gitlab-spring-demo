@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>DevOps Rehber</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; }
+        input, button { padding: 10px; margin: 5px; }
+        ul { list-style-type: none; padding: 0; }
+        li { background: #f4f4f4; margin: 5px 0; padding: 10px; display: flex; justify-content: space-between; width: 300px; }
+        .delete-btn { background: red; color: white; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h2> DevOps Telefon Rehberi</h2>
+    
+    <div>
+        <input type="text" id="name" placeholder="İsim">
+        <input type="text" id="phone" placeholder="Numara">
+        <button onclick="addContact()">Ekle</button>
+    </div>
+
+    <ul id="contactList"></ul>
+
+    <script>
+        const API_URL = '/api/contacts';
+
+        // Listeyi Çek (GET)
+        async function loadContacts() {
+            const res = await fetch(API_URL);
+            const data = await res.json();
+            const list = document.getElementById('contactList');
+            list.innerHTML = '';
+            data.forEach(c => {
+                const li = document.createElement('li');
+                li.innerHTML = `${c.name} - ${c.phoneNumber} <button class="delete-btn" onclick="deleteContact('${c.name}')">Sil</button>`;
+                list.appendChild(li);
+            });
+        }
+
+        // Ekle (POST)
+        async function addContact() {
+            const name = document.getElementById('name').value;
+            const phone = document.getElementById('phone').value;
+            await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, phoneNumber: phone })
+            });
+            document.getElementById('name').value = '';
+            document.getElementById('phone').value = '';
+            loadContacts();
+        }
+
+        // Sil (DELETE)
+        async function deleteContact(name) {
+            await fetch(`${API_URL}/${name}`, { method: 'DELETE' });
+            loadContacts();
+        }
+
+        loadContacts();
+    </script>
+</body>
+</html>

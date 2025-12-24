@@ -1,0 +1,75 @@
+stages:
+  - build
+  - test
+  - deploy_staging
+  - deploy_prod
+
+variables:
+  IMAGE_NAME: "demo-deployment:latest"
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  # SonarQube için gerekli: Git geçmişini tam çek (0 = tüm geçmiş)
+  GIT_DEPTH: "0"
+  # SonarQube cache dizini
+  SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"
+
+# Hem Maven (.m2) hem SonarQube (.sonar) dosyalarını önbellekle
+cache:
+  paths:
+    - .m2/repository
+    - .sonar/cache
+
+build_job:
+  stage: build
+  image: maven:3.9.6-eclipse-temurin-21
+  script:
+    - mvn clean package -DskipTests
+  artifacts:
+    paths:
+      - target/*.jar
+
+test_job:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-21
+  script:
+    # Hem Testleri Çalıştır hem de SonarQube Analizi Yap (Verify komutu ikisini de kapsar)
+    - mvn verify sonar:sonar
+    # Coverage Oranını GitLab arayüzüne bas
+    - cat target/site/jacoco/index.html | grep -o 'Total[^%]*%' | sed 's/<.*>/ /; s/Total/Total Coverage:/'
+  coverage: '/Total Coverage:\s+\d+%/'
+  # Eğer SonarQube Quality Gate başarısız olursa (örn: kod kalitesi çok kötüyse) pipeline dursun mu?
+  # allow_failure: true yaparsan hatalı kod olsa bile deploy'a geçer. false yaparsan durdurur.
+  allow_failure: true 
+  artifacts:
+    paths:
+      - target/site/jacoco/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+
+deploy_staging:
+  stage: deploy_staging
+  image: docker:latest
+  only:
+    - main
+  script:
+    - docker build -t demo-staging:latest .
+    - docker stop demo-staging || true
+    - docker rm demo-staging || true
+    - docker run -d --name demo-staging -p 8081:8080 demo-staging:latest
+  environment:
+    name: staging
+    url: http://192.168.234.134:8081
+
+deploy_prod:
+  stage: deploy_prod
+  image: docker:latest
+  only:
+    - main
+  when: manual
+  script:
+    - docker build -t demo-prod:latest .
+    - docker stop demo-prod || true
+    - docker rm demo-prod || true
+    - docker run -d --name demo-prod -p 8080:8080 demo-prod:latest
+  environment:
+    name: production
+    url: http://192.168.234.134:8080
